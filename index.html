@@ -5770,6 +5770,21 @@ const IS_SAFARI = /\bSafari\b/.test(UA) && !IS_CHROME && !/Chrome|CriOS|Android/
 const BROWSER = IS_CHROME ? 'Chrome' : IS_SAFARI ? 'Safari' : 'navegador';
 const STANDALONE = location.protocol.indexOf('http') === 0 && !/^(localhost|127\.0\.0\.1|\[::1\])$/i.test(location.hostname);
 
+// site publico: oferece baixar o lab completo (servidor local) na tela de entrada
+if (STANDALONE) {
+  const _card = document.querySelector('#overlay .card');
+  if (_card) {
+    const _n = document.createElement('p');
+    _n.className = 'sub'; _n.style.cssText = 'margin:18px 0 8px;font-size:13px';
+    _n.textContent = 'Versão pública (demo): os 7 terminais de pentest já são jogáveis aqui. Para TODOS os desafios (XSS, IDOR, CSRF, upload, roteador) e as flags completas, rode o laboratório no seu computador — só em 127.0.0.1.';
+    const _a = document.createElement('a');
+    _a.href = 'lab.zip'; _a.setAttribute('download', 'acme-lab.zip');
+    _a.textContent = '⬇ Baixar o lab completo (servidor local)';
+    _a.style.cssText = 'display:block;text-align:center;margin-top:6px;height:46px;line-height:46px;border-radius:10px;background:#2b2e34;border:1px solid #3d4148;color:#f5f5f5;font-weight:600;text-decoration:none';
+    _card.appendChild(_n); _card.appendChild(_a);
+  }
+}
+
 // WebGL indisponivel (ex.: aceleracao de graficos desligada) -> mensagem amigavel
 {
   const _t = document.createElement('canvas');
@@ -6064,16 +6079,26 @@ function focusTick(dt) {
 function openUI(s) {
   uiOpen = true; scTitle.textContent = s.label; screenEl.classList.add('show');
   if (STANDALONE) {
+    if (TERMS.has(s.slug)) {
+      scFrame.classList.remove('on'); scFrame.src = 'about:blank';
+      scTerm.classList.add('on'); termOut.innerHTML = ''; termPrompt.textContent = '$';
+      openTerm(s.slug);   // roda no mini-backend JS (LAB), sem servidor
+      return;
+    }
+    // estações baseadas em PÁGINA web (XSS, IDOR, CSRF, upload, roteador, painel)
     scFrame.classList.remove('on'); scFrame.src = 'about:blank';
     scTerm.classList.add('on'); termOut.innerHTML = ''; termPrompt.textContent = 'demo'; termSlug = null;
-    printLine('Modo demonstração (site público).', 'sys');
-    printLine('Explore o escritório 3D à vontade — ande com WASD e o mouse.', 'sys');
-    printLine('', null);
-    printLine('Os terminais e desafios de pentest rodam no laboratório LOCAL', 'sys');
-    printLine('(servidor Flask) e, por segurança, só funcionam em 127.0.0.1 —', 'sys');
-    printLine('o backend vulnerável nunca é exposto na web.', 'sys');
-    printLine('', null);
     printLine('Estação: ' + s.label + '  [' + s.slug + ']', 'sys');
+    printLine('', null);
+    printLine('Este desafio é uma PÁGINA web (formulário/app) e roda no', 'sys');
+    printLine('laboratório completo, servido localmente pelo Flask.', 'sys');
+    printLine('', null);
+    printLine('Jogáveis AQUI (terminais): recon, SQLi login, SQLi UNION,', 'sys');
+    printLine('injeção de comando, path traversal, SSTI e cracking.', 'sys');
+    printLine('Procure as estações de terminal pelo escritório.', 'sys');
+    printLine('', null);
+    printLine('Baixe o lab completo na tela inicial para rodar TODOS os', 'sys');
+    printLine('níveis (XSS, IDOR, CSRF, upload, roteador) em 127.0.0.1.', 'sys');
     setTimeout(() => termIn.focus(), 80);
     return;
   }
@@ -6092,7 +6117,199 @@ function printLine(txt, cls) {
   const sp = document.createElement('span'); if (cls) sp.className = cls; sp.textContent = txt + '\n';
   termOut.appendChild(sp); termOut.scrollTop = termOut.scrollHeight;
 }
+// ---------- mini-backend JS (modo STANDALONE / site público) ----------
+// Porta fiel do handle_term() do app.py: os 7 terminais rodam SEM servidor.
+// recon, injeção de comando (shell falso), path traversal e cracking são
+// idênticos ao lab; SQLi e SSTI são mocks (os payloads da solução funcionam).
+// A flag fica no código-fonte — é a versão pública/demo, de propósito.
+const LAB = (() => {
+  const FLAGS = {
+    recon: 'ACME{recon_o_que_esta_a_vista_ja_e_meio_caminho}',
+    'sqli-login': 'ACME{or_1_igual_1_derruba_a_porta}',
+    'sqli-union': 'ACME{union_select_arrastou_a_tabela_inteira}',
+    'cmd-injection': 'ACME{ponto_e_virgula_pendurou_meu_comando}',
+    traversal: 'ACME{dois_pontos_pontos_barra_sobe_a_arvore}',
+    ssti: 'ACME{template_renderizou_minha_expressao}',
+    cracking: 'batman',
+  };
+  const POINTS = { recon: 10, 'sqli-login': 15, 'sqli-union': 25, 'xss-refletido': 25, 'xss-armazenado': 35, idor: 25, 'cmd-injection': 35, cracking: 30, csrf: 25, upload: 30, ssti: 35, traversal: 25, router: 35 };
+  const TOTAL = 13;
+  const TERM_META = {
+    recon: { prompt: 'recon@acme:~$', help: "ls · cat <arquivo> · curl <caminho> · clear\nDica: comece por 'cat robots.txt'." },
+    'sqli-login': { prompt: 'sql-login>', help: "login <payload>  (o <payload> vai no campo usuario)\nshow · clear\nExperimente:  login ' OR '1'='1' -- " },
+    'sqli-union': { prompt: 'sql-emp>', help: "search <termo>  ·  clear\nA query: SELECT name,dept FROM employees WHERE name LIKE '%<termo>%'\nInjete UNION para arrastar a coluna 'secret'." },
+    'cmd-injection': { prompt: 'www-data@acme:/$', help: "digite um host pra pingar (ex: 127.0.0.1) · clear\nO servidor roda: ping -c 2 <SEU_TEXTO>\nEncadeie:  127.0.0.1; cat /flag" },
+    traversal: { prompt: 'logs@acme:~$', help: "ls · cat <arquivo> · clear\nbase: /srv/acme/logs/\nSuba de pasta com ../ e leia arquivos sensiveis." },
+    ssti: { prompt: 'render>', help: "render <template> · clear\nConfirme com:  render {{7*7}}\nDepois alcance a variavel interna 'vault'." },
+    cracking: { prompt: 'forense@acme:~$', help: "ls · cat hashes.txt · john [--wordlist rockyou] · clear" },
+  };
+  const RECON_FS = {
+    'robots.txt': "User-agent: *\nDisallow: /portal\nDisallow: /tools/ping\n# TODO (ti): tirar isso do ar antes de publicar\nDisallow: /admin-legado-9f2\n",
+    'index.html': "<!-- portal publico da ACME. nada de interessante aqui... sera? -->\n",
+    'notas.txt': "lembrete: a area administrativa antiga ainda responde.\n",
+  };
+  const USERS = { admin: 'admin', 'j.hale': 'staff', 'r.okafor': 'staff', 't.nunes': 'staff' };
+  const MD5_NOPE = 'f39ac05c710597d7c967d41664041c36';
+  const SHOW_LOGIN = "SELECT id,username,role FROM users WHERE username = '<SEU_PAYLOAD>' AND password = '<md5(senha)>'";
+  const EMP = [
+    ['Alice Prado', 'TI', 'cofre-fisico: sala 3B'],
+    ['Bruno Valim', 'RH', 'folha salarial restrita'],
+    ['Jordan Hale', 'Contabilidade', FLAGS['sqli-union']],
+    ['Rita Okafor', 'Logistica', 'chave do deposito'],
+  ];
+  const FAKE_FS = { '/flag': FLAGS['cmd-injection'], '/etc/hostname': 'acme-portal-01' };
+  const FAKE_FILES = {
+    '/srv/acme/logs/app.log': "02:11 INFO  sessao admin iniciada de 10.0.0.50\n02:14 WARN  export massivo da tabela employees\n02:15 INFO  config em /etc/acme-secrets.conf (nao versionar!)\n",
+    '/srv/acme/logs/access.log': "10.0.0.50 - - \"GET /search-funcionarios?q=' UNION... \" 200\n10.0.0.50 - - \"GET /admin-legado-9f2 \" 200\n",
+    '/etc/passwd': "root:x:0:0:root:/root:/bin/bash\nwww-data:x:33:33:www-data:/var/www:/usr/sbin/nologin\njhale:x:1007:1007:Jordan Hale:/home/jhale:/bin/bash\n",
+    '/etc/acme-secrets.conf': "# config sensivel do portal ACME\nDB_HOST=10.0.0.20\nDB_PASS=tr0cme_ja\nFLAG=" + FLAGS['traversal'] + "\n",
+  };
+  const CRACKED = { admin: '123456', 'j.hale': 'batman', 'r.okafor': 'sunshine', 't.nunes': 'iloveyou' };
+  const HASHES = { admin: 'e10adc3949ba59abbe56e057f20f883e', 'j.hale': 'ec0e2603172c73a8b644bb9456c1ff6e', 'r.okafor': '0571749e2ac330a7455809c6b0e7af90', 't.nunes': 'f25a2fc72690b780b2a14e140ef6a9e0' };
+
+  const LS_KEY = 'vertice_captured_v1';
+  function load() { try { const r = localStorage.getItem(LS_KEY); if (r) JSON.parse(r).forEach((s) => captured.add(s)); } catch (_) {} }
+  function save() { try { localStorage.setItem(LS_KEY, JSON.stringify([...captured])); } catch (_) {} }
+  function pts() { let p = 0; captured.forEach((s) => { p += POINTS[s] || 0; }); return p; }
+
+  function rowsTable(rows) {
+    if (!rows.length) return '(0 linhas)';
+    return rows.map((r) => r.map((c) => String(c)).join('  |  ')).join('\n') + '\n(' + rows.length + ' linha(s))';
+  }
+  function recon(cmd, arg) {
+    if (cmd === 'ls') return { out: 'robots.txt  index.html  notas.txt' };
+    if (cmd === 'cat' || cmd === 'curl' || cmd === 'get') {
+      const a = arg.trim();
+      if (a === '/admin-legado-9f2' || a === 'admin-legado-9f2')
+        return { out: '[200] /admin-legado-9f2 — area administrativa legada\nVoce achou a rota esquecida. FLAG:\n' + FLAGS.recon, cap: true };
+      const tgt = a.replace(/^\/+/, '');
+      if (tgt in RECON_FS) return { out: RECON_FS[tgt] };
+      return { out: 'nao encontrado: ' + arg };
+    }
+    return { out: "comando? tente 'help'." };
+  }
+  function sqliLogin(payload) {
+    const p = payload || '';
+    const q = "SELECT id, username, role FROM users WHERE username = '" + p + "' AND password = '" + MD5_NOPE + "'";
+    const comment = /(--|#|\/\*)/.test(p);
+    const taut = /'\s*or\s*'?\s*1\s*'?\s*=\s*'?\s*1/i.test(p) || /\bor\b\s+1\s*=\s*1\b/i.test(p);
+    const m = p.match(/^\s*([A-Za-z0-9._]+)'\s*(--|#|\/\*)/);
+    const named = m ? m[1].toLowerCase() : null;
+    let who = null;
+    if (taut && comment) who = 'admin';
+    else if (named && comment && USERS[named]) who = named;
+    if (who) {
+      const base = 'query: ' + q + '\n> Autenticado como ' + who + ' (' + USERS[who] + ').';
+      if (who === 'admin') return { out: base + '\nBypass como admin! FLAG:\n' + FLAGS['sqli-login'], cap: true };
+      return { out: base + '\n(entrou — mas nao como admin)' };
+    }
+    return { out: 'query: ' + q + '\n> Credenciais invalidas.' };
+  }
+  function sqliUnion(term) {
+    const q = "SELECT name, dept FROM employees WHERE name LIKE '%" + term + "%'";
+    const low = (term || '').toLowerCase();
+    if (/union/.test(low) && /select/.test(low) && /secret/.test(low)) {
+      const rows = EMP.map((e) => [e[0], e[2]]);
+      return { out: 'query: ' + q + '\n' + rowsTable(rows) + '\n\nColuna secret vazada! FLAG capturada.', cap: true };
+    }
+    if (/union/.test(low) && /select/.test(low)) {
+      const rows = EMP.map((e) => [e[0], e[1]]);
+      return { out: 'query: ' + q + '\n' + rowsTable(rows) + "\n(dica: traga a coluna 'secret' no UNION)" };
+    }
+    const t = (term || '').replace(/[%']/g, '').toLowerCase();
+    const hits = (t === '' ? EMP : EMP.filter((e) => e[0].toLowerCase().indexOf(t) >= 0)).map((e) => [e[0], e[1]]);
+    return { out: 'query: ' + q + '\n' + rowsTable(hits) };
+  }
+  function execOne(cmd) {
+    cmd = cmd.trim(); if (!cmd) return '';
+    const parts = cmd.split(/\s+/); const name = parts[0], args = parts.slice(1);
+    if (name === 'ping') {
+      const h = args.filter((a) => a[0] !== '-'); const host = h.length ? h[h.length - 1] : '(vazio)';
+      return 'PING ' + host + ': 56 data bytes\n64 bytes from ' + host + ': icmp_seq=0 ttl=64 time=0.1 ms\n64 bytes from ' + host + ': icmp_seq=1 ttl=64 time=0.1 ms\n--- ' + host + ' ping statistics ---\n2 packets transmitted, 2 received, 0% packet loss';
+    }
+    if (name === 'whoami') return 'www-data';
+    if (name === 'id') return 'uid=33(www-data) gid=33(www-data) groups=33(www-data)';
+    if (name === 'ls') return 'bin  etc  flag  home  var';
+    if (name === 'cat') { if (!args.length) return 'cat: falta o arquivo'; const f = args[0]; return (f in FAKE_FS) ? FAKE_FS[f] : 'cat: ' + f + ': No such file or directory'; }
+    if (name === 'echo') return args.join(' ');
+    return 'sh: ' + name + ': command not found';
+  }
+  function shell(line) {
+    const toks = line.split(/(\|\||&&|;|\|)/);
+    const cmds = toks.filter((t) => t !== ';' && t !== '|' && t !== '&&' && t !== '||' && t !== '');
+    return cmds.filter((c) => c.trim()).map(execOne).join('\n');
+  }
+  function normpath(p) {
+    const abs = p[0] === '/'; const out = [];
+    for (const seg of p.split('/')) {
+      if (seg === '' || seg === '.') continue;
+      if (seg === '..') { if (out.length && out[out.length - 1] !== '..') out.pop(); else if (!abs) out.push('..'); }
+      else out.push(seg);
+    }
+    let r = out.join('/'); if (abs) r = '/' + r; return r === '' ? (abs ? '/' : '.') : r;
+  }
+  function traversal(cmd, arg) {
+    if (cmd === 'ls') return { out: 'app.log  access.log' };
+    if (cmd === 'cat') {
+      const resolved = normpath('/srv/acme/logs/' + arg.trim());
+      const content = FAKE_FILES[resolved];
+      if (content === undefined) return { out: 'cat: ' + resolved + ': No such file or directory' };
+      const cap = content.indexOf(FLAGS.traversal) >= 0;
+      return { out: '# ' + resolved + '\n' + content + (cap ? '\nFLAG capturada!' : ''), cap };
+    }
+    return { out: 'use: cat <arquivo>  ·  ls' };
+  }
+  function ssti(tmpl) {
+    const out = (tmpl || '').replace(/\{\{([\s\S]*?)\}\}/g, (mm, e) => {
+      e = e.trim();
+      if (e === 'vault') return FLAGS.ssti;
+      if (e === 'user.name' || e === "user['name']" || e === 'user["name"]') return tmpl;
+      if (/^[\d\s+\-*/().]+$/.test(e)) { try { return String(Function('"use strict";return (' + e + ')')()); } catch (_) { return ''; } }
+      return '';
+    });
+    const cap = out.indexOf(FLAGS.ssti) >= 0;
+    return { out: '-> ' + out + (cap ? '\nFLAG capturada!' : ''), cap };
+  }
+  function crack(cmd, arg) {
+    if (cmd === 'ls') return { out: 'hashes.txt  rockyou.txt' };
+    if (cmd === 'cat' && arg.indexOf('hashes') >= 0)
+      return { out: Object.keys(HASHES).map((u) => u + ':' + HASHES[u]).join('\n') };
+    if (cmd === 'john') {
+      const lines = ['Loaded 4 password hashes (raw-md5)'];
+      Object.keys(CRACKED).forEach((u) => { lines.push((CRACKED[u] + '            ').slice(0, 12) + ' (' + u + ')'); });
+      lines.push('Session completed. 4/4 quebrados.');
+      lines.push("\nConta suspeita j.hale => 'batman'. FLAG capturada!");
+      return { out: lines.join('\n'), cap: true };
+    }
+    return { out: 'use: john  ·  cat hashes.txt  ·  ls' };
+  }
+
+  function term(slug, raw) {
+    const meta = TERM_META[slug] || {};
+    const prompt = meta.prompt || '$';
+    const line = (raw || '').trim();
+    const idx = line.search(/\s/);
+    const cmd = (idx === -1 ? line : line.slice(0, idx)).toLowerCase();
+    const arg = idx === -1 ? '' : line.slice(idx + 1).replace(/^\s+/, '');
+    if (cmd === 'help' || cmd === '?' || cmd === 'ajuda') return { out: meta.help || 'sem ajuda.', prompt };
+    if (cmd === 'clear') return { out: '\x0c', prompt };
+    let r = { out: 'estacao sem terminal.' };
+    if (slug === 'recon') r = recon(cmd, arg);
+    else if (slug === 'sqli-login') r = cmd === 'show' ? { out: SHOW_LOGIN } : cmd === 'login' ? sqliLogin(arg) : { out: "use: login <payload>  (ou 'help')" };
+    else if (slug === 'sqli-union') r = cmd === 'search' ? sqliUnion(arg) : { out: "use: search <termo>  (ou 'help')" };
+    else if (slug === 'cmd-injection') { const built = 'ping -c 2 ' + line; const o = shell(built); const cap = o.indexOf(FLAGS['cmd-injection']) >= 0; r = { out: '$ ' + built + '\n' + o + (cap ? '\n\nFLAG capturada!' : ''), cap }; }
+    else if (slug === 'traversal') r = traversal(cmd, arg);
+    else if (slug === 'ssti') r = cmd === 'render' ? ssti(arg) : { out: 'use: render <template>  (ex: render {{7*7}})' };
+    else if (slug === 'cracking') r = crack(cmd, arg);
+    const resp = { out: r.out, prompt };
+    if (r.cap) { captured.add(slug); save(); resp.captured = true; resp.slug = slug; resp.flag = FLAGS[slug]; resp.n = captured.size; resp.pts = pts(); resp.total = TOTAL; }
+    return resp;
+  }
+  return { term, load, pts, TOTAL };
+})();
+
 async function termPost(slug, cmd) {
+  if (STANDALONE) return LAB.term(slug, cmd);
   const r = await fetch('/api/term', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ slug, cmd }) });
   return r.json();
 }
@@ -6108,7 +6325,6 @@ async function openTerm(slug) {
 }
 async function runCmd(cmd) {
   printLine((termPrompt.textContent || '$') + ' ' + cmd, 'cmd');
-  if (STANDALONE) { printLine('(demo — baixe o lab local para rodar os terminais)', 'sys'); return; }
   let j; try { j = await termPost(termSlug, cmd); } catch (err) { printLine('erro de rede.', 'sys'); return; }
   if (j.prompt) termPrompt.textContent = j.prompt;
   if (typeof j.out === 'string' && j.out.indexOf('\x0c') >= 0) termOut.innerHTML = '';
@@ -6135,7 +6351,7 @@ function setProgress(n, total, pts) {
   if (pts != null) hudP.textContent = pts;
 }
 async function refreshProgress(announce) {
-  if (STANDALONE) return;
+  if (STANDALONE) { LAB.load(); setProgress(captured.size, LAB.TOTAL, LAB.pts()); lastN = captured.size; return; }
   try {
     const r = await fetch('/api/progress'); const j = await r.json();
     (j.captured || []).forEach((s) => captured.add(s));
