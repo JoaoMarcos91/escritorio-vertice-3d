@@ -6080,25 +6080,23 @@ function openUI(s) {
   uiOpen = true; scTitle.textContent = s.label; screenEl.classList.add('show');
   if (STANDALONE) {
     if (TERMS.has(s.slug)) {
-      scFrame.classList.remove('on'); scFrame.src = 'about:blank';
+      scFrame.classList.remove('on'); scFrame.removeAttribute('srcdoc'); scFrame.src = 'about:blank';
       scTerm.classList.add('on'); termOut.innerHTML = ''; termPrompt.textContent = '$';
-      openTerm(s.slug);   // roda no mini-backend JS (LAB), sem servidor
+      openTerm(s.slug);   // terminal no mini-backend JS (LAB), sem servidor
       return;
     }
-    // estações baseadas em PÁGINA web (XSS, IDOR, CSRF, upload, roteador, painel)
-    scFrame.classList.remove('on'); scFrame.src = 'about:blank';
+    if (APPS.has(s.slug)) {
+      scTerm.classList.remove('on');
+      scFrame.classList.add('on'); scFrame.removeAttribute('src'); scFrame.srcdoc = APPS.html(s.slug);
+      return;   // página web (XSS/IDOR/CSRF/upload/roteador) roda client-side no iframe
+    }
+    // outras (ex.: debrief): sem backend
+    scFrame.classList.remove('on'); scFrame.removeAttribute('srcdoc'); scFrame.src = 'about:blank';
     scTerm.classList.add('on'); termOut.innerHTML = ''; termPrompt.textContent = 'demo'; termSlug = null;
     printLine('Estação: ' + s.label + '  [' + s.slug + ']', 'sys');
     printLine('', null);
-    printLine('Este desafio é uma PÁGINA web (formulário/app) e roda no', 'sys');
-    printLine('laboratório completo, servido localmente pelo Flask.', 'sys');
-    printLine('', null);
-    printLine('Jogáveis AQUI (terminais): recon, SQLi login, SQLi UNION,', 'sys');
-    printLine('injeção de comando, path traversal, SSTI e cracking.', 'sys');
-    printLine('Procure as estações de terminal pelo escritório.', 'sys');
-    printLine('', null);
-    printLine('Baixe o lab completo na tela inicial para rodar TODOS os', 'sys');
-    printLine('níveis (XSS, IDOR, CSRF, upload, roteador) em 127.0.0.1.', 'sys');
+    printLine('O painel final (debrief) aparece no lab completo, quando as', 'sys');
+    printLine('13 flags são capturadas. Baixe o lab na tela inicial.', 'sys');
     setTimeout(() => termIn.focus(), 80);
     return;
   }
@@ -6111,7 +6109,7 @@ function openUI(s) {
     scFrame.classList.add('on'); scFrame.src = (APP_ROUTES[s.slug] || '/') + '?embed=1';
   }
 }
-function closeUI() { uiOpen = false; screenEl.classList.remove('show'); scFrame.src = 'about:blank'; termIn.blur(); refreshProgress(false); }
+function closeUI() { uiOpen = false; screenEl.classList.remove('show'); scFrame.removeAttribute('srcdoc'); scFrame.src = 'about:blank'; termIn.blur(); refreshProgress(false); }
 
 function printLine(txt, cls) {
   const sp = document.createElement('span'); if (cls) sp.className = cls; sp.textContent = txt + '\n';
@@ -6305,7 +6303,59 @@ const LAB = (() => {
     if (r.cap) { captured.add(slug); save(); resp.captured = true; resp.slug = slug; resp.flag = FLAGS[slug]; resp.n = captured.size; resp.pts = pts(); resp.total = TOTAL; }
     return resp;
   }
-  return { term, load, pts, TOTAL };
+  function markCaptured(slug) { if (!captured.has(slug)) { captured.add(slug); save(); } return { n: captured.size, pts: pts(), total: TOTAL, flag: FLAGS[slug] }; }
+  return { term, load, pts, TOTAL, markCaptured };
+})();
+
+// ---------- apps client-side (modo STANDALONE): as 6 estações de PÁGINA web ----------
+// XSS refletido/armazenado rodam DE VERDADE no navegador (innerHTML + recriação dos
+// nós de código, como o servidor refletindo cru no load). IDOR/CSRF/upload/router são
+// reproduções fiéis do fluxo. Cada página avisa a captura ao pai via postMessage.
+const APPS = (() => {
+  const F = {
+    'xss-refletido': 'ACME{o_navegador_executou_o_que_voce_refletiu}',
+    'xss-armazenado': 'ACME{payload_dorme_no_banco_e_acorda_na_vitima}',
+    idor: 'ACME{o_id_na_url_nao_e_cracha_de_identidade}',
+    csrf: 'ACME{sem_token_o_navegador_faz_o_pedido_por_voce}',
+    upload: 'ACME{subir_arquivo_que_o_servidor_executa_e_rce}',
+    router: 'ACME{removi_a_regra_fantasma_do_atacante}',
+  };
+  const CSS = 'body{margin:0;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:#0d1117;color:#c9d1d9;padding:16px}h3{margin:0 0 10px;font-size:17px;color:#e6edf3}h4{margin:14px 0 6px;color:#e6edf3}label{display:block;margin:6px 0}input,textarea,button{font:inherit}input[type=text],input:not([type]),textarea,input[type=file]{width:100%;box-sizing:border-box;background:#161b22;border:1px solid #30363d;color:#e6edf3;border-radius:6px;padding:8px 10px;margin:4px 0}textarea{min-height:64px;resize:vertical}button{background:#238636;border:0;color:#fff;border-radius:6px;padding:8px 14px;cursor:pointer;margin-top:6px}button:hover{filter:brightness(1.08)}a{color:#58a6ff}.panel{max-width:620px}.hint{color:#8b949e;font-size:12.5px;border-left:2px solid #30363d;padding-left:10px;margin-top:14px}.ok{background:#12261a;border:1px solid #238636;border-radius:8px;padding:10px 12px;margin:10px 0;color:#7ee787}.err{background:#2d1618;border:1px solid #f85149;border-radius:8px;padding:10px 12px;margin:10px 0;color:#ff7b72}.reflect{background:#161b22;border:1px dashed #30363d;border-radius:6px;padding:10px;margin:10px 0}.flag{background:#0b0f14;border:1px solid #30363d;border-radius:6px;padding:8px 10px;color:#ffd866;font-family:monospace;word-break:break-all;margin-top:4px}.post{background:#161b22;border:1px solid #30363d;border-radius:6px;padding:8px 10px;margin:8px 0}.muted{color:#8b949e}.chip{display:inline-block;padding:3px 9px;border:1px solid #30363d;border-radius:999px;margin:2px;text-decoration:none;color:#c9d1d9}.chip.on{background:#1f6feb;border-color:#1f6feb;color:#fff}table{width:100%;border-collapse:collapse;margin:8px 0;font-size:13px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #21262d}tr.rogue{background:#2d1618}.mono{font-family:monospace}code{background:#161b22;border:1px solid #30363d;border-radius:4px;padding:1px 5px;font-family:monospace;font-size:12.5px}';
+  const PRE = 'function CAP(s){try{parent.postMessage({__vertice_cap:true,slug:s},"*");}catch(e){}}function RUN(el,html){el.innerHTML=html;var ns=el.querySelectorAll("scr"+"ipt");for(var i=0;i<ns.length;i++){var o=ns[i],s=document.createElement("scr"+"ipt");if(o.src)s.src=o.src;else s.textContent=o.textContent;o.parentNode.replaceChild(s,o);}}var __MEM={};function LSg(k){try{var v=localStorage.getItem(k);if(v!==null)return v;}catch(e){}return (k in __MEM)?__MEM[k]:null;}function LSs(k,v){try{localStorage.setItem(k,v);}catch(e){}__MEM[k]=String(v);}';
+  function page(title, body, script) {
+    return '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + title + '</title><style>' + CSS + '</style></head><body>' + body + '<' + 'script>' + PRE + (script || '') + '</' + 'script></body></html>';
+  }
+
+  const B = {};
+  const S = {};
+
+  // --- XSS refletido (executa de verdade) ---
+  B['xss-refletido'] = '<div class="panel"><h3>Busca do portal</h3><form id="f"><input id="q" placeholder="o que procura?" autocomplete="off"><button>buscar</button></form><div id="reflect" class="reflect" style="display:none"></div><div id="proof" class="ok" style="display:none"></div><p class="hint">O que você digita volta <b>cru</b> no HTML. Se o navegador executar seu código, ele lê <code>window.ACME_FLAG</code>. Tente <code>&lt;img src=x onerror=alert(ACME_FLAG)&gt;</code> ou <code>&lt;svg onload=alert(ACME_FLAG)&gt;</code>.</p></div>';
+  S['xss-refletido'] = "window.ACME_FLAG=" + JSON.stringify(F['xss-refletido']) + ";window.alert=function(m){var p=document.getElementById('proof');p.style.display='block';p.innerHTML='\\uD83D\\uDEA9 alert() disparado \\u2192 <span class=\"flag\">'+String(m)+'</span>';CAP('xss-refletido');};document.getElementById('f').addEventListener('submit',function(e){e.preventDefault();var t=document.getElementById('q').value;var d=document.getElementById('reflect');d.style.display='block';RUN(d,'Voc\\u00ea buscou por: '+t);});";
+
+  // --- XSS armazenado (persistente em localStorage; roda em quem abre) ---
+  B['xss-armazenado'] = '<div class="panel"><h3>Mural interno da ACME</h3><form id="f"><input id="author" placeholder="seu nome" maxlength="60" autocomplete="off"><textarea id="msg" placeholder="deixe um recado..." maxlength="500"></textarea><button>postar</button></form><div id="proof" class="ok" style="display:none"></div><div id="posts"></div><p class="hint">O recado fica <b>salvo</b> e roda em quem abrir o mural. Há um filtro ingênuo: apaga a palavra <code>script</code> <b>uma vez</b>. O caminho fácil: <code>&lt;img src=x onerror=alert(ACME_FLAG)&gt;</code> (não usa a palavra proibida). Objetivo: <code>alert(ACME_FLAG)</code> ao carregar.</p></div>';
+  S['xss-armazenado'] = "window.ACME_FLAG=" + JSON.stringify(F['xss-armazenado']) + ";window.alert=function(m){var p=document.getElementById('proof');p.style.display='block';p.innerHTML='\\uD83D\\uDEA9 alert() disparado \\u2192 <span class=\"flag\">'+String(m)+'</span>';CAP('xss-armazenado');};var KEY='vertice_mural_v1';function nf(s){return s.replace(/script/i,'');}function lp(){try{var r=LSg(KEY);if(r)return JSON.parse(r);}catch(e){}return [{a:'Suporte TI',m:'Bem-vindo ao mural interno da ACME. Deixe seu recado!'},{a:'RH',m:'Confraternizacao sexta 18h. Levem um prato.'}];}function sp(p){try{LSs(KEY,JSON.stringify(p));}catch(e){}}function render(){var box=document.getElementById('posts');var h=lp().map(function(p){return '<div class=\"post\"><b>'+p.a+'</b><div>'+p.m+'</div></div>';}).join('');RUN(box,h);}document.getElementById('f').addEventListener('submit',function(e){e.preventDefault();var a=nf(document.getElementById('author').value.slice(0,60))||'anon';var m=nf(document.getElementById('msg').value.slice(0,500));var p=lp();p.push({a:a,m:m});sp(p);document.getElementById('author').value='';document.getElementById('msg').value='';render();});render();";
+
+  // --- IDOR ---
+  B['idor'] = '<div class="panel"><h3>Minhas notas</h3><p class="muted">Você está "logado" como <b>id=2</b> (j.hale). A URL seria <code>/notes?id=<span id="uid">2</span></code> — o app só confia nesse número.</p><div id="note"></div><div id="nav" style="margin-top:10px"></div><div id="proof" class="ok" style="display:none"></div><p class="hint">Troque o <code>id</code> clicando abaixo. O da diretoria é <code>id=1</code> — a flag está no fim da nota dele.</p></div>';
+  S['idor'] = "var FLAG=" + JSON.stringify(F.idor) + ";var NOTES={1:{u:'admin',r:'admin',n:'DIRETORIA \\u2014 pos-incidente: revisar acesso do turno da noite. Camera do corredor caiu as 02:03. Quem tinha cracha E senha? '+FLAG},2:{u:'j.hale',r:'staff',n:'Lembrete: trocar minha senha (sei que e fraca). \\u2014 J. Hale, Contabilidade'},3:{u:'r.okafor',r:'staff',n:'Pedido de ferias aprovado. Nada de mais aqui.'},4:{u:'t.nunes',r:'staff',n:'Ticket do suporte #4471 ainda aberto.'}};function show(id){document.getElementById('uid').textContent=id;var o=NOTES[id];var h=o?('<div class=\"post\"><b>\\uD83D\\uDC64 '+o.u+'</b> <span class=\"muted\">(id='+id+', '+o.r+')</span><p>'+o.n+'</p></div>'):('<p class=\"muted\">Nenhuma nota para id='+id+'.</p>');document.getElementById('note').innerHTML=h;var nav='quem voc\\u00ea quer ser hoje? ';for(var i=1;i<=4;i++){nav+='<a class=\"chip'+(i===id?' on':'')+'\" href=\"#\" data-id=\"'+i+'\">id='+i+'</a> ';}document.getElementById('nav').innerHTML=nav;var links=document.querySelectorAll('#nav a');for(var k=0;k<links.length;k++){links[k].addEventListener('click',function(e){e.preventDefault();show(parseInt(this.getAttribute('data-id'),10));});}if(o&&o.n.indexOf('ACME{')>=0){var p=document.getElementById('proof');p.style.display='block';p.innerHTML='\\uD83D\\uDEA9 Nota da diretoria lida! <span class=\"flag\">'+o.n.slice(o.n.indexOf('ACME{'))+'</span>';CAP('idor');}}show(2);";
+
+  // --- CSRF (fluxo reproduzido via localStorage) ---
+  B['csrf'] = '<div class="panel"><h3>Portal do RH — minha conta</h3><div id="app"></div></div>';
+  S['csrf'] = "var FLAG=" + JSON.stringify(F.csrf) + ";var KEY='vertice_csrf_v1';function st(){try{return JSON.parse(LSg(KEY))||{};}catch(e){return {};}}function setst(o){try{LSs(KEY,JSON.stringify(o));}catch(e){}}function rh(){var s=st();var pass=s.pass||'Rh@2024';var hit=!!s.hit;var h='<p class=\"muted\">Senha de recupera\\u00e7\\u00e3o atual: <code>'+pass+'</code></p>';if(hit){h+='<div class=\"ok\">\\u2714 Sua senha foi trocada por uma p\\u00e1gina de outro site, sem token e sem voc\\u00ea clicar em nada. Isso \\u00e9 CSRF.<p>Flag:</p><div class=\"flag\">'+FLAG+'</div></div>';}h+='<form id=\"chg\"><label>Nova senha de recupera\\u00e7\\u00e3o <input id=\"nova\" placeholder=\"nova senha\" autocomplete=\"off\"></label><button>trocar</button></form><p class=\"muted\">O form manda um <b>GET</b> para <code>/rh/trocar-senha?nova=...</code> \\u2014 sem token anti-CSRF.</p><p class=\"hint\">Se a troca \\u00e9 um GET sem token, qualquer p\\u00e1gina dispara o pedido no seu navegador (que anexa seu cookie sozinho). Abra a <a href=\"#\" id=\"trap\">p\\u00e1gina-armadilha do atacante \\u2197</a> e volte aqui.</p>';document.getElementById('app').innerHTML=h;if(hit)CAP('csrf');var cf=document.getElementById('chg');if(cf)cf.addEventListener('submit',function(e){e.preventDefault();var s2=st();s2.pass=document.getElementById('nova').value||s2.pass;setst(s2);rh();});var tr=document.getElementById('trap');if(tr)tr.addEventListener('click',function(e){e.preventDefault();trap();});}function trap(){document.getElementById('app').innerHTML='<div style=\"text-align:center;padding:14px 0\"><h3 style=\"color:#e0569b\">\\uD83C\\uDF89 Voc\\u00ea ganhou 1000 gatinhos! \\uD83C\\uDF89</h3><div style=\"font-size:3rem\">\\uD83D\\uDC31\\uD83D\\uDC08\\uD83D\\uDC31</div><p>Clique para resgatar seu pr\\u00eamio!</p><p class=\"muted\">(Lab: esta \\u00e9 a p\\u00e1gina do atacante. Ela acabou de disparar, em segundo plano, a troca de senha do RH usando a SUA sess\\u00e3o \\u2014 sem voc\\u00ea consentir.)</p><button id=\"back\">voltar para /rh</button></div>';var s=st();s.pass='INVADIDO_PELO_ATACANTE';s.hit=true;setst(s);document.getElementById('back').addEventListener('click',rh);}rh();";
+
+  // --- Upload sem validação (lê o arquivo real) ---
+  B['upload'] = '<div class="panel"><h3>Foto de perfil (avatar)</h3><form id="f"><label>Escolha um arquivo <input type="file" id="file"></label><button>enviar</button></form><div id="out"></div><p class="hint">Um avatar deveria ser só imagem, mas o servidor aceita <b>qualquer</b> arquivo e o trataria pela extensão. Crie um webshell e suba. Ex. no terminal do seu PC: <code>printf \'&lt;?php system($_GET["c"]); ?&gt;\' &gt; shell.php</code> e envie o <code>shell.php</code>. (Nada roda no seu Mac — só é inspecionado aqui.)</p></div>';
+  S['upload'] = "var FLAG=" + JSON.stringify(F.upload) + ";var EXT=['.php','.php5','.phtml','.pht','.jsp','.jspx','.asp','.aspx','.cgi','.pl','.py','.sh'];document.getElementById('f').addEventListener('submit',function(e){e.preventDefault();var fi=document.getElementById('file');var out=document.getElementById('out');if(!fi.files||!fi.files[0]){out.innerHTML='<div class=\"err\">Nenhum arquivo enviado.</div>';return;}var f=fi.files[0];var name=f.name.toLowerCase();var exExt=EXT.some(function(x){return name.lastIndexOf(x)===name.length-x.length&&name.length>x.length;});var rd=new FileReader();rd.onload=function(){var data=String(rd.result||'');var web=data.indexOf('<?php')>=0||data.indexOf('<%')>=0;if(exExt||web){out.innerHTML='<div class=\"ok\">\\u26A0 O servidor trataria <code>'+f.name+'</code> como C\\u00d3DIGO execut\\u00e1vel \\u2014 webshell, RCE no servidor.<p>Flag:</p><div class=\"flag\">'+FLAG+'</div></div>';CAP('upload');}else{out.innerHTML='<div class=\"err\"><code>'+f.name+'</code> aceito como imagem comum (sem execu\\u00e7\\u00e3o).</div>';}};rd.readAsText(f.slice(0,8192));});";
+
+  // --- Roteador (default creds + remover regra fantasma) ---
+  B['router'] = '<div class="panel"><h3>ACME-Router 3000 — painel de administração</h3><div id="app"></div></div>';
+  S['router'] = "var FLAG=" + JSON.stringify(F.router) + ";var KEY='vertice_router_v1';function defr(){return [{id:1,name:'Web (HTTP)',wan:80,lan:'10.0.0.20:80',rogue:false},{id:2,name:'VPN',wan:1194,lan:'10.0.0.1:1194',rogue:false},{id:3,name:'SMTP relay',wan:25,lan:'10.0.0.30:25',rogue:false},{id:99,name:'svc-update',wan:4444,lan:'10.0.0.50:4444',rogue:true}];}function rules(){try{var r=LSg(KEY);if(r)return JSON.parse(r);}catch(e){}return defr();}function setr(x){try{LSs(KEY,JSON.stringify(x));}catch(e){}}var authed=false;function draw(err){var app=document.getElementById('app');if(!authed){var h='';if(err)h+='<div class=\"err\">'+err+'</div>';h+='<form id=\"lf\"><label>Usu\\u00e1rio <input id=\"u\" placeholder=\"usu\\u00e1rio\" autocomplete=\"off\"></label><label>Senha <input id=\"p\" placeholder=\"senha\" autocomplete=\"off\"></label><button>entrar</button></form><p class=\"hint\">Ningu\\u00e9m trocou a senha de f\\u00e1brica. As credenciais padr\\u00e3o do ACME-Router 3000 s\\u00e3o \\u00f3bvias (usu\\u00e1rio = senha).</p>';app.innerHTML=h;document.getElementById('lf').addEventListener('submit',function(e){e.preventDefault();var u=document.getElementById('u').value,p=document.getElementById('p').value;if(u==='admin'&&p==='admin'){authed=true;draw();}else{draw('Login invalido. (Dica: o roteador nunca teve a senha trocada.)');}});return;}var rs=rules();var gone=true;for(var i=0;i<rs.length;i++){if(rs[i].rogue)gone=false;}var h='<div class=\"ok\">\\u2714 Autenticado (credenciais padr\\u00e3o \\u2014 j\\u00e1 \\u00e9 a falha n\\u00ba 1).</div><h4>Encaminhamento de portas (NAT / port-forward)</h4><table><thead><tr><th>#</th><th>regra</th><th>WAN</th><th>\\u2192 LAN</th><th></th></tr></thead><tbody>';for(var j=0;j<rs.length;j++){var r=rs[j];h+='<tr class=\"'+(r.rogue?'rogue':'')+'\"><td>'+r.id+'</td><td>'+r.name+(r.rogue?' <span class=\"muted\">\\u26A0 n\\u00e3o reconhecida</span>':'')+'</td><td class=\"mono\">:'+r.wan+'</td><td class=\"mono\">'+r.lan+'</td><td><a class=\"chip\" href=\"#\" data-del=\"'+r.id+'\">remover</a></td></tr>';}h+='</tbody></table>';if(gone){h+='<div class=\"ok\">\\u2714 Regra fantasma removida. Backdoor fechado.<p>Flag:</p><div class=\"flag\">'+FLAG+'</div></div>';}else{h+='<p class=\"hint\">Uma dessas regras n\\u00e3o devia existir. O atacante abriu um port-forward da WAN direto pra sala do servidor (<code>10.0.0.50</code>) numa porta de backdoor. Ache a intrusa e remova. (Leg\\u00edtimas: web :80, VPN :1194, SMTP :25.)</p>';}app.innerHTML=h;if(gone)CAP('router');var links=app.querySelectorAll('a[data-del]');for(var k=0;k<links.length;k++){links[k].addEventListener('click',function(e){e.preventDefault();var id=parseInt(this.getAttribute('data-del'),10);setr(rules().filter(function(x){return x.id!==id;}));draw();});}}draw();";
+
+  function html(slug) { return page(slug, B[slug] || '<p>—</p>', S[slug] || ''); }
+  function has(slug) { return slug in F; }
+  return { html, has };
 })();
 
 async function termPost(slug, cmd) {
@@ -6365,6 +6415,15 @@ function toast(msg) {
 }
 // apps (iframe) capturam a flag dentro da própria página -> checa o progresso de vez em quando
 if (!STANDALONE) setInterval(() => { if (uiOpen && scFrame.classList.contains('on')) refreshProgress(true); }, 2500);
+// modo STANDALONE: as páginas (XSS/IDOR/CSRF/upload/roteador) avisam a captura por postMessage
+if (STANDALONE) addEventListener('message', (e) => {
+  const d = e.data;
+  if (!d || d.__vertice_cap !== true || typeof d.slug !== 'string') return;
+  if (captured.has(d.slug)) return;
+  const r = LAB.markCaptured(d.slug);
+  toast('🚩 Flag capturada!  (' + d.slug + ')');
+  setProgress(r.n, r.total, r.pts); lastN = r.n;
+});
 
 addEventListener('keydown', (e) => {
   if (e.code === 'KeyE' && !focusMode && curStation) { e.preventDefault(); enterFocus(curStation); }
