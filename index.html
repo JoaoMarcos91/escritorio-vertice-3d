@@ -6127,8 +6127,8 @@ function openUI(s) {
     printLine('', null);
     STATIONS.forEach((st) => {
       if (st.slug === 'debrief') return;
-      const ok = captured.has(st.slug), bb = BRIEFS[st.slug] || {};
-      printLine((ok ? '  ✓  ' : '  ·  ') + st.label + (bb.cls ? '  —  ' + bb.cls : ''), ok ? 'cap' : 'sys');
+      const ok = captured.has(st.slug);
+      printLine((ok ? '  ✓  ' : '  ·  ') + st.label, ok ? 'cap' : 'sys');
     });
     printLine('', null);
     printLine('(Versão demo: as flags estão no código-fonte, de propósito. Pra', 'sys');
@@ -6393,8 +6393,7 @@ const APPS = (() => {
     var b = (typeof BRIEFS !== 'undefined') ? BRIEFS[slug] : null;
     if (!b) return '';
     return '<div style="max-width:620px;background:#111722;border:1px solid #30363d;border-left:3px solid #1f6feb;border-radius:8px;padding:10px 12px;margin:0 0 14px">' +
-      '<div style="color:#8b949e;font-size:11.5px;text-transform:uppercase;letter-spacing:.5px">' + b.cls + '</div>' +
-      '<div style="margin:5px 0;color:#c9d1d9">' + b.ctx + '</div>' +
+      '<div style="margin:0 0 6px;color:#c9d1d9">' + b.ctx + '</div>' +
       '<div style="color:#ffd866"><b>🎯 Objetivo:</b> ' + b.goal + '</div></div>';
   }
   function html(slug) { return page(slug, brief(slug) + (B[slug] || '<p>—</p>'), S[slug] || ''); }
@@ -6414,7 +6413,7 @@ async function openTerm(slug) {
     printLine('━━━  ' + (b.t || slug) + '  ━━━', 'bt');
     printLine(b.ctx, 'sys');
     printLine('🎯 Objetivo: ' + b.goal, 'goal');
-    printLine('🔓 Tipo de falha: ' + b.cls, 'sys');
+    printLine('(descubra que tipo de falha é essa.)', 'sys');
     printLine('', null);
   }
   try {
