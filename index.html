@@ -54,7 +54,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 #sc-term{position:absolute;inset:0;display:none;flex-direction:column;background:#06080a;color:#c9d1d9;font:13px/1.5 "SFMono-Regular",Menlo,Consolas,"Liberation Mono",monospace;padding:12px 14px 10px;overflow:hidden}
 #sc-term.on{display:flex}
 #term-out{flex:1;overflow:auto;white-space:pre-wrap;word-break:break-word;margin:0;font:inherit}
-#term-out .cmd{color:#fff}#term-out .cap{color:#7ee787;font-weight:700}#term-out .sys{color:#8b949e}
+#term-out .cmd{color:#fff}#term-out .cap{color:#7ee787;font-weight:700}#term-out .sys{color:#8b949e}#term-out .bt{color:#e6edf3;font-weight:700}#term-out .goal{color:#ffd866}
 #term-line{display:flex;gap:8px;align-items:center;border-top:1px solid rgba(255,255,255,.07);padding-top:8px;margin-top:6px}
 #term-prompt{color:#7fe3ff;white-space:nowrap}
 #term-in{flex:1;background:transparent;border:0;outline:0;color:#eaeef2;font:inherit;width:auto;height:auto;padding:0}
@@ -86,7 +86,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
       <svg width="34" height="34" viewBox="-24 -24 48 48" aria-hidden="true"><path fill="#e5484d" d="M-22-17.6h12.1L0 7.7 9.9-17.6H22L4 22h-8z"/><circle fill="#e5484d" cx="0" cy="-12.1" r="4.4"/></svg>
       <h1>Escritório Vértice</h1>
     </div>
-    <p class="sub">Coworking, sala de reunião e sala de servidores. Caminhe livremente pelo andar.</p>
+    <p class="sub">ACME Corp, 02:03 — a madrugada em que alguém entrou. Você é o pentester: percorra o escritório e prove as 13 falhas. Chegue perto de uma estação e aperte <b>E</b>. Comece pelo <b>Painel do Caso</b> (sala de reunião) pra ler o briefing.</p>
     <div class="keys">
       <div class="k"><kbd>W</kbd><kbd>S</kbd></div><div>andar para frente e para trás</div>
       <div class="k"><kbd>A</kbd><kbd>D</kbd></div><div>andar para a esquerda e para a direita</div>
@@ -6020,6 +6020,26 @@ const STATIONS = [
   { slug: 'ssti',          label: 'Boas-vindas (template)', stand: [6.6, 9.2], screen: [6.6, 1.12, 8.4], dist: 0.62 },
 ];
 
+// Briefing de cada estação: contexto (a história), objetivo (o que fazer) e o tipo de
+// falha. Puro texto de apresentação — não contém a solução. Usado nos terminais, nas
+// páginas web e na ficha do caso. Sem '<' '>' nem aspas simples (vai parar em HTML e
+// dentro de strings JS). Os 7 terminais mostram isto em qualquer modo (local e público).
+const BRIEFS = {
+  recon:           { t: 'Recon do servidor público', cls: 'Reconhecimento / exposição de informação', ctx: 'Você só tem o que a ACME expõe pra internet. Antes de atacar, é preciso mapear o que está à vista.', goal: 'achar uma rota administrativa esquecida que não devia estar no ar.' },
+  'sqli-login':    { t: 'Login do portal', cls: 'SQL Injection — bypass de autenticação', ctx: 'A tela de login monta a query SQL colando o usuário que você digita, sem tratar.', goal: 'entrar como admin sem saber a senha, injetando SQL no campo usuário.' },
+  'sqli-union':    { t: 'Busca de funcionários', cls: 'SQL Injection — UNION / vazamento de dados', ctx: 'A busca roda SELECT name,dept FROM employees WHERE name LIKE %seu_termo%.', goal: 'usar UNION SELECT pra puxar a coluna secret, que a tela nunca deveria exibir.' },
+  'cmd-injection': { t: 'Ferramenta de ping do servidor', cls: 'Command Injection → RCE', ctx: 'Uma utilidade do servidor executa  ping -c 2 SEU_TEXTO  direto no shell.', goal: 'fazer o servidor rodar um comando seu — por exemplo ler /flag — encadeando com  ;' },
+  traversal:       { t: 'Visualizador de logs', cls: 'Path Traversal', ctx: 'O visualizador lê arquivos dentro de /srv/acme/logs/ e confia no nome que você passa.', goal: 'escapar da pasta com  ../  e ler um arquivo de config sensível fora dela.' },
+  ssti:            { t: 'Saudação personalizada', cls: 'SSTI — Server-Side Template Injection', ctx: 'O seu texto é injetado direto no template que o servidor renderiza.', goal: 'confirmar a injeção com  render {{7*7}}  e depois alcançar a variável interna vault.' },
+  cracking:        { t: 'Estação forense', cls: 'Quebra de senha offline (password cracking)', ctx: 'Você capturou o arquivo de hashes de senha (MD5) das contas do portal.', goal: 'quebrar os hashes com o dicionário (rockyou) e achar a conta suspeita e a senha dela.' },
+  'xss-refletido': { t: 'Busca de funcionários (site)', cls: 'XSS Refletido', ctx: 'A busca devolve o que você digitou direto no HTML da resposta, sem escapar.', goal: 'fazer o navegador executar seu código e disparar  alert(ACME_FLAG).' },
+  'xss-armazenado':{ t: 'Mural de recados', cls: 'XSS Armazenado (persistente)', ctx: 'Os recados ficam salvos e são mostrados pra todo mundo que abrir o mural depois.', goal: 'postar um payload que roda sozinho em quem abrir — disparar  alert(ACME_FLAG).' },
+  idor:            { t: 'Notas internas', cls: 'IDOR — referência direta insegura a objeto', ctx: 'Você está logado como id=2 e vê suas notas pela URL ?id=2. O app só confia nesse número.', goal: 'trocar o id (?id=1) e ler a nota privada da diretoria.' },
+  csrf:            { t: 'Portal do RH', cls: 'CSRF — Cross-Site Request Forgery', ctx: 'A troca de senha do RH é feita por um GET simples, sem token anti-CSRF.', goal: 'abrir a página-armadilha do atacante e deixar ela trocar sua senha usando a sua sessão.' },
+  upload:          { t: 'Upload de avatar', cls: 'Upload inseguro → RCE', ctx: 'O upload aceita qualquer arquivo e trata ele pela extensão, sem validar o conteúdo.', goal: 'subir um webshell .php que o servidor executaria como código.' },
+  router:          { t: 'Roteador da rede interna', cls: 'Credenciais padrão + backdoor de rede', ctx: 'O painel do roteador ficou com a senha de fábrica e tem uma regra de port-forward estranha.', goal: 'entrar com a senha padrão e remover a regra fantasma que o atacante plantou.' },
+};
+
 const eprompt = $('eprompt'), epromptT = $('eprompt-t'), screenEl = $('screen'), scTitle = $('sc-title'),
   scFrame = $('sc-frame'), scTerm = $('sc-term'), termOut = $('term-out'), termIn = $('term-in'), termPrompt = $('term-prompt'),
   hudN = $('hud-n'), hudT = $('hud-t'), hudP = $('hud-p'), toastEl = $('toast'), fpsEl = $('fps');
@@ -6090,13 +6110,29 @@ function openUI(s) {
       scFrame.classList.add('on'); scFrame.removeAttribute('src'); scFrame.srcdoc = APPS.html(s.slug);
       return;   // página web (XSS/IDOR/CSRF/upload/roteador) roda client-side no iframe
     }
-    // outras (ex.: debrief): sem backend
+    // debrief: a ficha do caso (a história) + checklist das 13 flags
     scFrame.classList.remove('on'); scFrame.removeAttribute('srcdoc'); scFrame.src = 'about:blank';
-    scTerm.classList.add('on'); termOut.innerHTML = ''; termPrompt.textContent = 'demo'; termSlug = null;
-    printLine('Estação: ' + s.label + '  [' + s.slug + ']', 'sys');
+    scTerm.classList.add('on'); termOut.innerHTML = ''; termPrompt.textContent = 'caso'; termSlug = null;
+    printLine('━━━  O CASO — "O Turno da Madrugada"  ━━━', 'bt');
+    printLine('ACME Corp, 02:03. A câmera do corredor caiu por 4 minutos. Nesse', 'sys');
+    printLine('intervalo houve login de admin de um IP interno, export da base de', 'sys');
+    printLine('funcionários e um arquivo de config sumiu. Você é o pentester', 'sys');
+    printLine('contratado pra refazer o caminho do invasor e provar cada falha.', 'sys');
     printLine('', null);
-    printLine('O painel final (debrief) aparece no lab completo, quando as', 'sys');
-    printLine('13 flags são capturadas. Baixe o lab na tela inicial.', 'sys');
+    printLine('Cada estação do escritório é uma vulnerabilidade. Chegue perto de', 'sys');
+    printLine('uma e aperte E pra abrir. Capture as 13 flags.', 'sys');
+    printLine('', null);
+    let caught = 0; STATIONS.forEach((st) => { if (st.slug !== 'debrief' && captured.has(st.slug)) caught++; });
+    printLine('PROGRESSO:  ' + caught + '/13   ·   ' + LAB.pts() + ' pts', 'goal');
+    printLine('', null);
+    STATIONS.forEach((st) => {
+      if (st.slug === 'debrief') return;
+      const ok = captured.has(st.slug), bb = BRIEFS[st.slug] || {};
+      printLine((ok ? '  ✓  ' : '  ·  ') + st.label + (bb.cls ? '  —  ' + bb.cls : ''), ok ? 'cap' : 'sys');
+    });
+    printLine('', null);
+    printLine('(Versão demo: as flags estão no código-fonte, de propósito. Pra', 'sys');
+    printLine(' praticar com flags de verdade, baixe o lab completo na tela inicial.)', 'sys');
     setTimeout(() => termIn.focus(), 80);
     return;
   }
@@ -6353,7 +6389,15 @@ const APPS = (() => {
   B['router'] = '<div class="panel"><h3>ACME-Router 3000 — painel de administração</h3><div id="app"></div></div>';
   S['router'] = "var FLAG=" + JSON.stringify(F.router) + ";var KEY='vertice_router_v1';function defr(){return [{id:1,name:'Web (HTTP)',wan:80,lan:'10.0.0.20:80',rogue:false},{id:2,name:'VPN',wan:1194,lan:'10.0.0.1:1194',rogue:false},{id:3,name:'SMTP relay',wan:25,lan:'10.0.0.30:25',rogue:false},{id:99,name:'svc-update',wan:4444,lan:'10.0.0.50:4444',rogue:true}];}function rules(){try{var r=LSg(KEY);if(r)return JSON.parse(r);}catch(e){}return defr();}function setr(x){try{LSs(KEY,JSON.stringify(x));}catch(e){}}var authed=false;function draw(err){var app=document.getElementById('app');if(!authed){var h='';if(err)h+='<div class=\"err\">'+err+'</div>';h+='<form id=\"lf\"><label>Usu\\u00e1rio <input id=\"u\" placeholder=\"usu\\u00e1rio\" autocomplete=\"off\"></label><label>Senha <input id=\"p\" placeholder=\"senha\" autocomplete=\"off\"></label><button>entrar</button></form><p class=\"hint\">Ningu\\u00e9m trocou a senha de f\\u00e1brica. As credenciais padr\\u00e3o do ACME-Router 3000 s\\u00e3o \\u00f3bvias (usu\\u00e1rio = senha).</p>';app.innerHTML=h;document.getElementById('lf').addEventListener('submit',function(e){e.preventDefault();var u=document.getElementById('u').value,p=document.getElementById('p').value;if(u==='admin'&&p==='admin'){authed=true;draw();}else{draw('Login invalido. (Dica: o roteador nunca teve a senha trocada.)');}});return;}var rs=rules();var gone=true;for(var i=0;i<rs.length;i++){if(rs[i].rogue)gone=false;}var h='<div class=\"ok\">\\u2714 Autenticado (credenciais padr\\u00e3o \\u2014 j\\u00e1 \\u00e9 a falha n\\u00ba 1).</div><h4>Encaminhamento de portas (NAT / port-forward)</h4><table><thead><tr><th>#</th><th>regra</th><th>WAN</th><th>\\u2192 LAN</th><th></th></tr></thead><tbody>';for(var j=0;j<rs.length;j++){var r=rs[j];h+='<tr class=\"'+(r.rogue?'rogue':'')+'\"><td>'+r.id+'</td><td>'+r.name+(r.rogue?' <span class=\"muted\">\\u26A0 n\\u00e3o reconhecida</span>':'')+'</td><td class=\"mono\">:'+r.wan+'</td><td class=\"mono\">'+r.lan+'</td><td><a class=\"chip\" href=\"#\" data-del=\"'+r.id+'\">remover</a></td></tr>';}h+='</tbody></table>';if(gone){h+='<div class=\"ok\">\\u2714 Regra fantasma removida. Backdoor fechado.<p>Flag:</p><div class=\"flag\">'+FLAG+'</div></div>';}else{h+='<p class=\"hint\">Uma dessas regras n\\u00e3o devia existir. O atacante abriu um port-forward da WAN direto pra sala do servidor (<code>10.0.0.50</code>) numa porta de backdoor. Ache a intrusa e remova. (Leg\\u00edtimas: web :80, VPN :1194, SMTP :25.)</p>';}app.innerHTML=h;if(gone)CAP('router');var links=app.querySelectorAll('a[data-del]');for(var k=0;k<links.length;k++){links[k].addEventListener('click',function(e){e.preventDefault();var id=parseInt(this.getAttribute('data-del'),10);setr(rules().filter(function(x){return x.id!==id;}));draw();});}}draw();";
 
-  function html(slug) { return page(slug, B[slug] || '<p>—</p>', S[slug] || ''); }
+  function brief(slug) {
+    var b = (typeof BRIEFS !== 'undefined') ? BRIEFS[slug] : null;
+    if (!b) return '';
+    return '<div style="max-width:620px;background:#111722;border:1px solid #30363d;border-left:3px solid #1f6feb;border-radius:8px;padding:10px 12px;margin:0 0 14px">' +
+      '<div style="color:#8b949e;font-size:11.5px;text-transform:uppercase;letter-spacing:.5px">' + b.cls + '</div>' +
+      '<div style="margin:5px 0;color:#c9d1d9">' + b.ctx + '</div>' +
+      '<div style="color:#ffd866"><b>🎯 Objetivo:</b> ' + b.goal + '</div></div>';
+  }
+  function html(slug) { return page(slug, brief(slug) + (B[slug] || '<p>—</p>'), S[slug] || ''); }
   function has(slug) { return slug in F; }
   return { html, has };
 })();
@@ -6365,10 +6409,18 @@ async function termPost(slug, cmd) {
 }
 async function openTerm(slug) {
   termSlug = slug; hist = []; hi = 0; termIn.value = '';
+  const b = BRIEFS[slug];
+  if (b) {
+    printLine('━━━  ' + (b.t || slug) + '  ━━━', 'bt');
+    printLine(b.ctx, 'sys');
+    printLine('🎯 Objetivo: ' + b.goal, 'goal');
+    printLine('🔓 Tipo de falha: ' + b.cls, 'sys');
+    printLine('', null);
+  }
   try {
     const j = await termPost(slug, 'help');
     termPrompt.textContent = j.prompt || '$';
-    printLine('Conectado. Digite  help  para ver os comandos.', 'sys');
+    printLine('Conectado. Digite  help  para ver os comandos (dicas incluídas).', 'sys');
     if (j.out) printLine(j.out, 'sys');
   } catch (err) { printLine('Falha ao falar com o backend do lab — o servidor Flask está rodando? (abra via http://127.0.0.1:5001/vertice)', 'sys'); }
   setTimeout(() => termIn.focus(), 80);
